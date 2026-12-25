@@ -35,6 +35,7 @@ npm run build    # 輸出到 dist/
 - `src/ui/`、`src/core/`：介面、輸入、聲音、畫質調節
 - `tools/fonts.py`：改過介面文字後重跑，重新產生只含用到字的字型（需要 fonttools、brotli）
 - `tools/check-nav.mjs`、`tools/play.mjs`：導航檢查與瀏覽器實測
+- `tools/check-play.mjs`、`tools/check-tap.mjs`：用 `tools/play.mjs` 執行，檢查貓咪行為不會出錯、看得見的貓都點得到
 - `cats.html`、`world.html`、`lab.html`：開發用檢視頁，不會打包進正式版
 
 畫質會依裝置自動調整。網址加 `?low` 可強制低畫質。

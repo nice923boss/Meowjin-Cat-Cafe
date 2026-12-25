@@ -53,7 +53,7 @@ export class Cat {
       else if (d < 5.5 && R() < 0.3 + 0.35 * this.b.social + this.bond * 0.08) { this.gaze = p; if (d < 3 && R() < 0.1 + this.bond * 0.06) this.rig.slowBlink(); }
       else if (R() < 0.45) { const o = this.W.cats.find((c) => c !== this && c.v > 0.3 && hyp(c.x - this.x, c.z - this.z) < 4.5); if (o) { this.gaze = o; this.gazeT = 1.6; } else if (R() < 0.6) { const a = this.yaw + rnd(-1, 1), l = rnd(1.5, 4); this.gaze = { x: this.x + Math.sin(a) * l, y: this.y + rnd(-0.1, 0.9), z: this.z + Math.cos(a) * l }; } }
     }
-    const g = this.gaze; if (g) { this.look.set(g.x, g.look ?? (g instanceof Cat ? g.y + 0.3 : g.y), g.z); this.rig.lookAt = this.look; } else this.rig.lookAt = null;
+    const g = this.gaze; if (g) { this.look.set(g.x, g instanceof Cat ? g.y + 0.3 : g.look ?? g.y, g.z); this.rig.lookAt = this.look; } else this.rig.lookAt = null;
     this.rig.pupilTo = clamp(({ day: 0.22, dusk: 0.42, night: 0.62 }[this.W.time] || 0.4) + this.excite * 0.45, 0.12, 0.95);
   }
   watch(o, t = 2) { this.gaze = o; this.gazeT = t; }

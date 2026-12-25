@@ -23,6 +23,13 @@ function gridAO(baker, box, w, h, dirs, up, extra) {
 }
 const vertexAO = (baker, g, dirs, up, extra) => { const P = g.attributes.position.array, N = g.attributes.normal.array, ao = baker.run(P, N, dirs, up), A = g.attributes.aLight.array; for (let i = 0; i < ao.length; i++) A[i * 4] = ao[i] * (extra ? extra(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) : 1); };
 
+// Meshes are merged by material and three culls whole meshes, so cut the big ones into floor tiles that share the same vertices: what lies behind the visitor is then skipped.
+function tiles(g, size = 4) {
+  const I = g.index.array; if (I.length < 120000) return [g]; const P = g.attributes.position.array, by = new Map(), v = V3(), cell = (i, k) => Math.floor((P[I[i] * 3 + k] + P[I[i + 1] * 3 + k] + P[I[i + 2] * 3 + k]) / 3 / size);
+  for (let i = 0; i < I.length; i += 3) { const k = cell(i, 0) * 1000 + cell(i, 2); if (!by.has(k)) by.set(k, []); by.get(k).push(I[i], I[i + 1], I[i + 2]); }
+  return [...by.values()].map((idx) => { const t = new THREE.BufferGeometry(), box = new THREE.Box3(); for (const [n, a] of Object.entries(g.attributes)) t.setAttribute(n, a); for (const i of idx) box.expandByPoint(v.fromArray(P, i * 3)); t.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1)); t.boundingBox = box; t.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); return t; });
+}
+
 export async function buildWorld(r, q = {}, progress = () => {}) {
   const t0 = performance.now(), log = [], mark = (n) => log.push(`${n} ${Math.round(performance.now() - t0)}`);
   const scene = new THREE.Scene(), tex = bakeSurfaces(r, q.tex || 512); mark('surfaces'); progress(0.12); await tick();
@@ -46,7 +53,7 @@ export async function buildWorld(r, q = {}, progress = () => {}) {
     ground: makeStaticMaterial(tex, ZONE.in, { env: envIn, floor: floorAO, floorBox: FLOOR_BOX, low }), shell: makeStaticMaterial(tex, ZONE.in, { env: envIn, low }), art: makeStaticMaterial(tex, ZONE.in, { env: envIn, decals, low }), foliage: makeStaticMaterial(tex, ZONE.in, { env: envIn, side: THREE.DoubleSide, sway: true, low: true }),
     facade: makeStaticMaterial(tex, ZONE.out, { env: envOut, outside: true, low }), street: makeStaticMaterial(tex, ZONE.out, { env: envOut, outside: true, floor: streetAO, floorBox: STREET_BOX, low }), sign: makeStaticMaterial(tex, ZONE.out, { env: envOut, outside: true, decals, low }), green: makeStaticMaterial(tex, ZONE.out, { env: envOut, outside: true, side: THREE.DoubleSide, sway: true, low: true }),
   }; M.props = M.shell; M.outside = M.facade;
-  const mesh = {}; for (const [k, g] of Object.entries(G)) { const m = mesh[k] = new THREE.Mesh(g, M[k]); m.name = k; m.castShadow = !['ground', 'street', 'art', 'sign'].includes(k); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); }
+  const mesh = {}; for (const [k, g] of Object.entries(G)) { mesh[k] = new THREE.Group(); scene.add(mesh[k]); for (const t of tiles(g, k === 'outside' ? 10 : 4)) { const m = new THREE.Mesh(t, M[k]); m.name = k; m.castShadow = !['ground', 'street', 'art', 'sign'].includes(k); m.receiveShadow = true; m.matrixAutoUpdate = false; mesh[k].add(m); } }
   const sky = makeSky(), glass = makeGlass(envIn.tex, envOut.tex), eyes = makeShopEyes(), fire = makeFire(4.2, 0.1, -5.12); scene.add(sky, glass, eyes, fire);
   const sun = new THREE.DirectionalLight(0xffffff, 1), sc = sun.shadow.camera; sun.castShadow = true; sun.shadow.mapSize.set(q.shadow || 2048, q.shadow || 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.012; sun.shadow.radius = 1.6; Object.assign(sc, { left: -9.6, right: 9.6, top: 8, bottom: -7.5, near: 1, far: 40 }); scene.add(sun, sun.target);
   const cIn = new THREE.CubeCamera(0.05, 60, cubeIn), cOut = new THREE.CubeCamera(0.05, 80, cubeOut); cIn.position.copy(IN.c); cOut.position.copy(envOut.c); scene.add(cIn, cOut);

@@ -43,3 +43,9 @@ export function rayFurniture(ro, rd) {
   if (Math.abs(rd.z) > 1e-6) { const t = (5.2 - ro.z) / rd.z; if (t > 0 && t < bestT) { const x = ro.x + rd.x * t, y = ro.y + rd.y * t, door = Math.abs(x) < 0.85 && y < 2.5, win = Math.abs(x) > 1.4 && Math.abs(x) < 6.2 && y > 0.55 && y < 2.75; if (!door && !win) bestT = t; } }
   return bestT;
 }
+// The boxes are coarser than what is drawn (open table legs, gaps in the cat tree), so when they say no, ask the real meshes.
+const sight = new THREE.Raycaster();
+export function sees(cafe, from, to, slack = 0.45) {
+  d.copy(to).sub(from); const dist = d.length(); d.divideScalar(dist); if (rayFurniture(from, d) > dist - slack) return true;
+  sight.set(from, d); sight.far = dist - 0.12; const { shell, props, facade } = cafe.world.mesh; return !sight.intersectObjects([shell, props, facade], true).length;
+}

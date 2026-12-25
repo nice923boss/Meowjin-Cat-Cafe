@@ -22,7 +22,7 @@ import { Blanket } from './play/blanket.js';
 import { Fx } from './play/fx.js';
 import { Progress } from './play/progress.js';
 import { pickCat, pickSeat, pickFloor } from './play/pick.js';
-import { boneWorld, rayFurniture } from './play/touch.js';
+import { boneWorld, rayFurniture, sees } from './play/touch.js';
 import { snap, thumb, polaroid, certificate, portraits } from './play/photo.js';
 import { UI, RANK, TRICKS, TIMES } from './ui/ui.js';
 
@@ -118,9 +118,9 @@ function play(r, cafe, faces) {
   function camera(on) {
     if (S.camera === on) return; S.camera = on; ui.hush(); if (on) { drop(); player.stop(); ui.seat(null); } else player.zoomTo = 1; ui.photoMode(on, !!petting.cat); ui.standB.hidden = on || !player.seat || !!petting.cat; sound.play('ui'); if (on) tip('photo', gyro.on ? '轉動手機取景，雙指拉近' : q.touch ? '拖曳取景，雙指拉近' : '拖曳取景，滾輪拉近，空白鍵拍照');
   }
-  const inFrame = (f) => cafe.cats.map((c) => { if (!c.g.visible) return null; const h = headOf(c), p = project(h.x, h.y + 0.03, h.z); if (!p || p.x < f.left + 4 || p.x > f.right - 4 || p.y < f.top + 4 || p.y > f.bottom - 4) return null; const d = V.copy(h).sub(cafe.cam.position).length(); if (d > 8 || (c !== petting.cat && [0.12, 0, -0.14].every((y) => { V.copy(h).sub(cafe.cam.position); V.y += y; const l = V.length(); return rayFurniture(cafe.cam.position, V.normalize()) < l - 0.35; }))) return null; return { c, d, p }; }).filter(Boolean).sort((a, b) => a.d - b.d);
+  const inFrame = (f, exact) => cafe.cats.map((c) => { if (!c.g.visible) return null; const h = headOf(c), p = project(h.x, h.y + 0.03, h.z); if (!p || p.x < f.left + 4 || p.x > f.right - 4 || p.y < f.top + 4 || p.y > f.bottom - 4) return null; const d = V.copy(h).sub(cafe.cam.position).length(); if (d > 8 || (c !== petting.cat && [0.12, 0, -0.14].every((y) => { V.copy(h); V.y += y; if (exact) return !sees(cafe, cafe.cam.position, V, 0.35); V.sub(cafe.cam.position); const l = V.length(); return rayFurniture(cafe.cam.position, V.normalize()) < l - 0.35; }))) return null; return { c, d, p }; }).filter(Boolean).sort((a, b) => a.d - b.d);
   async function shoot() {
-    if (!S.camera || ui.busy) return; const f = ui.frameRect(), got = inFrame(f); sound.play('shutter'); ui.flash(); mark.visible = false; const shot = snap(cafe, 1080, 1350, f), k = shot.width / f.width, names = got.map((o) => o.c.b.name), now = performance.now();
+    if (!S.camera || ui.busy) return; const f = ui.frameRect(), got = inFrame(f, true); sound.play('shutter'); ui.flash(); mark.visible = false; const shot = snap(cafe, 1080, 1350, f), k = shot.width / f.width, names = got.map((o) => o.c.b.name), now = performance.now();
     got.forEach(({ c, d, p }, i) => { const size = clamp(0.42 / d * innerHeight / Math.tan(cafe.cam.fov * Math.PI / 360) / 2 * k * 1.15, 150, shot.width); if (d < 4.5 && (i === 0 || d < 2.5)) progress.set({ photos: { ...progress.s.photos, [c.id]: thumb(shot, (p.x - f.left) * k, (p.y - f.top) * k, size) } }); progress.count('shots', c.id); if (now - (S.shotAt[c.id] || -1e6) > 45000) { S.shotAt[c.id] = now; if (progress.s.unlocked) earn(c, 3); } });
     const card = await polaroid(shot, names.length ? names.slice(0, 4).join('、') + (names.length > 4 ? `等 ${names.length} 隻` : '') : '喵魔人咖啡館', TIMES[cafe.time]); setTimeout(() => { if (S.camera) ui.print(card, `喵魔人咖啡館_${names[0] || '店內'}.jpg`, { again: () => {} }); }, 260);
   }
@@ -192,16 +192,16 @@ function play(r, cafe, faces) {
     if (cafe.live && f % 40 === 0) for (const c of cafe.cats) if (c.asleep && c.dist < 5 && c.g.visible) { const p = headOf(c); fx.emit('zzz', p.x, p.y + 0.12, p.z, { size: 0.05 }); }
   }
 
-  let last = performance.now(), n = 0, purr = 0, rate = 1; const gov = new Governor(q, (level) => { cafe.level = level; r.setPixelRatio(lerp(q.dprMin, q.dprMax, level)); r.setSize(innerWidth, innerHeight); });
+  let last = performance.now(), n = 0, purr = 0, rate = 1; const gov = new Governor(q, (level) => { cafe.level = level; r.setPixelRatio(lerp(q.dprMin, q.dprMax, level)); });
   const resize = () => { r.setSize(innerWidth, innerHeight); cafe.cam.aspect = innerWidth / innerHeight; cafe.cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
-  function frame(now) {
+  function frame(now) { // the governor may resize the canvas, which empties it, so it has to run before the picture is drawn
     const ms = now - last, dt = clamp(ms / 1000, 0, 0.05); last = now; if (S.mode === 'title' && !still) { player.yaw = Math.sin(now * 0.00022) * 0.045; player.pitch = 0.115 + Math.sin(now * 0.00031) * 0.008; }
     player.update(dt, input.axis()); chase(dt); cafe.update(dt); petting.update(dt, petPtr()); wand.update(dt); treats.update(dt); blanket.update(dt, player.seat); overlay(dt); fx.update(dt);
     let g = 0; for (const c of cafe.cats) { const v = (c.purr || 0) * clamp(1.25 - (petting.cat === c ? 0 : c.dist || 9) / 3); if (v > g) { g = v; rate = 0.8 + (c.b.pitch || 1) * 0.2; } } purr = damp(purr, g, 4, dt); sound.update(dt, { x: player.x, z: player.z, yaw: player.yaw, outside: player.z > 5.1 ? 1 : 0, purr, purrRate: rate, rain: cafe.time === 'night' ? 1 : 0, duck: petting.cat ? 1 : 0 });
-    cafe.render(); gov.tick(ms); if (++n === 3) open(); if (n === 24) window.__ready = true;
+    gov.tick(ms); cafe.render(); if (++n === 3) open(); if (n === 24) window.__ready = true;
   }
   async function open() { ui.progress(1, '開門了'); await new Promise((ok) => setTimeout(ok, still ? 0 : 450)); ui.title(true); await ui.reveal(); }
-  ui.setTime(cafe.time); ui.setSound(progress.s.sound); ui.setUnlocked(progress.s.unlocked); ui.setTool('hand'); friends(); r.setAnimationLoop(frame);
+  ui.setTime(cafe.time); ui.setSound(progress.s.sound); ui.setUnlocked(progress.s.unlocked); ui.setTool('hand'); friends(); r.compile(cafe.scene, cafe.cam); r.setAnimationLoop(frame); // toys and effects are still hidden: build their shaders now, not on first use
   document.addEventListener('visibilitychange', () => { sound.hidden(document.hidden); if (document.hidden) progress.flush(); last = performance.now(); }); addEventListener('pagehide', () => progress.flush());
   window.__app = { cafe, S, player, gyro, petting, wand, treats, fx, ui, input, sound, progress, gov, approach, headOf, project };
 }

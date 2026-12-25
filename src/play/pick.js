@@ -1,14 +1,14 @@
 // What is under the finger: a cat, a seat, or a patch of floor.
 import * as THREE from 'three';
-import { touchCat, rayFurniture } from './touch.js';
+import { touchCat, rayFurniture, sees } from './touch.js';
 import { nearestOpen } from './player.js';
 import { SEATS } from '../world/layout.js';
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 export function rayAt(cam, x, y) { ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(ndc, cam); return ray.ray; }
 export function pickCat(cafe, cam, x, y, px = 14) {
-  const { origin: o, direction: d } = rayAt(cam, x, y), wall = rayFurniture(o, d), k = 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight; let best = null;
-  for (const c of cafe.cats) { const dist = Math.hypot(c.x - o.x, c.y + 0.2 - o.y, c.z - o.z); if (dist > 16) continue; const h = touchCat(c, o, d, Math.min(0.16, px * k * dist)); if (!h || h.t > wall + 0.45) continue; const s = h.t + h.miss * 6; if (!best || s < best.s) best = { ...h, s }; }
+  const { origin: o, direction: d } = rayAt(cam, x, y), k = 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight; let best = null;
+  for (const c of cafe.cats) { const dist = Math.hypot(c.x - o.x, c.y + 0.2 - o.y, c.z - o.z); if (dist > 16) continue; const h = touchCat(c, o, d, Math.min(0.16, px * k * dist)); if (!h) continue; const s = h.t + h.miss * 6; if ((!best || s < best.s) && sees(cafe, o, h.point)) best = { ...h, s }; }
   return best;
 }
 export function pickSeat(cam, x, y) {
