@@ -12,6 +12,7 @@ export const ICON = {
   night: s('<path d="M22 6.5a8 8 0 1 0 4.5 11A9 9 0 0 1 22 6.5zM8 23l-1.5 4M14 24.5 12.5 28M20 24.5 18.5 28"/>'),
   on: s('<path d="M5 12.5h4.5L16 7v18l-6.5-5.5H5zM20.5 12a6 6 0 0 1 0 8M24 8.8a11 11 0 0 1 0 14.4"/>'),
   off: s('<path d="M5 12.5h4.5L16 7v18l-6.5-5.5H5zM21 13l6 6M27 13l-6 6"/>'),
+  gyro: s('<rect x="10.5" y="6" width="11" height="20" rx="2.4"/><path d="M6 11.5c-1.9 2.9-1.9 6.1 0 9M26 11.5c1.9 2.9 1.9 6.1 0 9"/>'),
   help: s('<path d="M11.5 12a4.6 4.6 0 1 1 6.5 4.2c-1.4.7-2 1.6-2 3.3"/><circle cx="16" cy="24.5" r="1.5" fill="currentColor" stroke="none"/>'),
   close: s('<path d="M8 8l16 16M24 8 8 24"/>'), save: s('<path d="M16 5v14M10 14l6 6 6-6M6 26h20"/>'), share: s('<path d="M16 20V5M10.5 10 16 4.5 21.5 10M8 15H6v12h20V15h-2"/>'), back: s('<path d="M13 8l-8 8 8 8M5.5 16H27"/>'),
   heart: '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C3 14.5 1 10.5 1 7a5.7 5.7 0 0 1 11-2 5.7 5.7 0 0 1 11 2c0 3.5-2 7.5-11 14z"/></svg>',

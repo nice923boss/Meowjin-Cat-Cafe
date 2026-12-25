@@ -26,7 +26,7 @@ export function walkPath(ax, az, bx, bz) {
   const out = []; let x = ax, z = az, k = 0; while (k < cells.length) { let m = k; for (let n = cells.length - 1; n > k; n--) if (sees(x, z, ...cells[n])) { m = n; break; } [x, z] = cells[m]; out.push(cells[m]); k = m + 1; } return out;
 }
 
-const eul = new THREE.Euler(0, 0, 0, 'YXZ'), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), look = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3();
+const eul = new THREE.Euler(0, 0, 0, 'YXZ'), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), look = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3();
 // distance from which the whole shop sign (7.9 m with margin) fits the width of the screen
 export const titleZ = () => clamp(6 + 3.95 / (Math.tan(baseFov() * Math.PI / 360) * innerWidth / innerHeight), 12.75, 19.6);
 export const baseFov = () => { const a = innerWidth / innerHeight; return a >= 1.2 ? 62 : a >= 0.8 ? 68 : 76; };
@@ -34,13 +34,13 @@ export const baseFov = () => { const a = innerWidth / innerHeight; return a >= 1
 // Where a cat stands before it hops onto the lap: in front if there is room, else beside a knee.
 const landing = (s, fx, fz) => { for (const [f, r] of [...(s.table ? [] : [[0.95, 0], [0.75, 0.55], [0.75, -0.55]]), [0.35, 0.8], [0.35, -0.8], [0.1, 0.8], [0.1, -0.8], [-0.2, 0.8], [-0.2, -0.8]]) { const x = s.x + fx * f - fz * r, z = s.z + fz * f + fx * r; if (free(x, z)) return [x, z]; } return nearestFree(s.x + fx * 0.95, s.z + fz * 0.95); };
 export class Player {
-  constructor(cafe) {
-    this.cafe = cafe; this.s = cafe.player; this.cam = cafe.cam; this.x = 0; this.z = titleZ(); this.atTitle = true; this.yaw = 0; this.pitch = 0.115; this.vx = this.vz = 0; this.y = EYE; this.path = null; this.then = null; this.seat = null; this.sitK = 0; this.bob = 0; this.step = 0; this.zoom = 1; this.zoomTo = 1;
+  constructor(cafe, gyro) {
+    this.gyro = gyro; this.gk = 0; this.cafe = cafe; this.s = cafe.player; this.cam = cafe.cam; this.x = 0; this.z = titleZ(); this.atTitle = true; this.yaw = 0; this.pitch = 0.115; this.vx = this.vz = 0; this.y = EYE; this.path = null; this.then = null; this.seat = null; this.sitK = 0; this.bob = 0; this.step = 0; this.zoom = 1; this.zoomTo = 1;
     this.focus = null; this.fw = 0; this.last = null; this.turnTo = null; this.intro = null; this.on = {}; this.fov = baseFov(); this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
   get walking() { return Math.hypot(this.vx, this.vz) > 0.2; }
-  // dragging grabs the view, so the scene follows the finger
-  drag(dx, dy, gain = 1) { const f = this.cam.fov * D2R, h = innerHeight; this.yaw += dx * f / h * gain; this.pitch = clamp(this.pitch + dy * f / h * gain, -1.25, 1.2); this.turnTo = null; }
+  // the mouse and the camera grab the view, so the scene follows them; a swiping finger turns the head that way, and faster. With the gyro on only the phone itself looks up and down
+  drag(dx, dy, swipe = false) { const k = swipe ? -0.0052 : this.cam.fov * D2R / innerHeight; this.yaw += dx * k; if (!this.gyro.on) this.pitch = clamp(this.pitch + dy * k, -1.25, 1.2); this.turnTo = null; }
   walkTo(x, z, then = null) { const g = open(x, z) ? [x, z] : nearestOpen(x, z), p = walkPath(this.x, this.z, ...g); if (!p) return null; if (this.seat) this.stand(); this.path = p; this.then = then; return g; }
   stop() { this.path = null; this.then = null; }
   look(pitch) { this.turnTo = { yaw: this.seat ? this.seat.yaw : this.yaw, pitch }; }
@@ -49,9 +49,12 @@ export class Player {
   stand() { if (!this.seat) return; const s = this.seat, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw); this.seat = null; this.s.seat = null; const [x, z] = nearestOpen(s.x + fx * 0.7, s.z + fz * 0.7); this.rise = { x0: this.x, z0: this.z, x, z, t: 0 }; this.on.stand?.(); }
   setFocus(f) { this.focus = f; if (f) { this.stop(); this.last = f; } }
   update(dt, axis) {
-    const s = this.s; let ax = axis.x, ay = axis.y; if (this.focus || this.intro) ax = ay = 0; else this.yaw += axis.turn * 1.9 * dt;
+    const s = this.s, g = this.gyro, turned = g.update(dt); let ax = axis.x, ay = axis.y; this.gk = damp(this.gk, g.on && !this.intro && !this.atTitle ? 1 : 0, 4, dt); if (g.on && !this.intro && !this.atTitle) { this.yaw += turned; this.pitch = lerp(this.pitch, g.pitch, this.gk); }
+    if (this.focus || this.intro) ax = ay = 0; else this.yaw += axis.turn * 1.9 * dt;
     if ((ax || ay) && this.seat) this.stand(); if (ax || ay) { this.stop(); this.turnTo = null; }
-    if (this.turnTo) { const d = angDiff(this.yaw, this.turnTo.yaw), k = 1 - Math.exp(-4.5 * dt); this.yaw += d * k; if (this.turnTo.pitch !== null) this.pitch = lerp(this.pitch, this.turnTo.pitch, k); if (Math.abs(d) < 0.01 && (this.turnTo.pitch === null || Math.abs(this.pitch - this.turnTo.pitch) < 0.01)) this.turnTo = null; }
+    if (this.turnTo) { // with the gyro on the turn is a fixed amount, so it never fights the visitor's own movement
+      const t = this.turnTo, d = g.on ? t.left ??= angDiff(this.yaw, t.yaw) : angDiff(this.yaw, t.yaw), k = 1 - Math.exp(-4.5 * dt), p = g.on ? null : t.pitch; this.yaw += d * k; if (g.on) t.left -= d * k; if (p !== null) this.pitch = lerp(this.pitch, p, k); if (Math.abs(d) < 0.01 && (p === null || Math.abs(this.pitch - p) < 0.01)) this.turnTo = null;
+    }
     if (this.intro) this.walkIn(dt); else if (this.atTitle) this.z = titleZ();
     else if (this.seat) { const k = 1 - Math.exp(-4 * dt); this.x = lerp(this.x, this.seat.x, k); this.z = lerp(this.z, this.seat.z, k); this.vx = this.vz = 0; }
     else if (this.rise) { const r = this.rise; r.t = Math.min(1, r.t + dt / 0.55); const e = smooth(0, 1, r.t); this.x = lerp(r.x0, r.x, e); this.z = lerp(r.z0, r.z, e); if (r.t >= 1) this.rise = null; }
@@ -87,7 +90,7 @@ export class Player {
   }
   compose(dt) {
     const c = this.cam; this.zoom = damp(this.zoom, this.zoomTo, 9, dt); this.fw = damp(this.fw, this.focus ? 1 : 0, this.focus ? 3.6 : 4.6, dt); if (this.fw < 0.002 && !this.focus) { this.fw = 0; this.last = null; }
-    pa.set(this.x + (this.still ? 0 : Math.cos(this.step * Math.PI) * 0.008 * this.bob * Math.cos(this.yaw)), this.y, this.z); qa.setFromEuler(eul.set(this.pitch, this.yaw, 0)); let fov = baseFov() / this.zoom;
+    pa.set(this.x + (this.still ? 0 : Math.cos(this.step * Math.PI) * 0.008 * this.bob * Math.cos(this.yaw)), this.y, this.z); qa.setFromEuler(eul.set(this.pitch, this.yaw, 0)); if (this.gk > 0.002) qa.slerp(qb.setFromAxisAngle(UP, this.yaw - this.gyro.yaw).multiply(qc.copy(this.gyro.q)), this.gk); let fov = baseFov() / this.zoom;
     if (this.last) { const f = this.last.frame(dt, pb, tv), e = smooth(0, 1, this.fw); look.lookAt(pb, tv, UP); qb.setFromRotationMatrix(look); pa.lerp(pb, e); qa.slerp(qb, e); fov = lerp(fov, f, e); }
     c.position.copy(pa); c.quaternion.copy(qa); if (Math.abs(fov - c.fov) > 0.01) { c.fov = fov; c.updateProjectionMatrix(); }
   }

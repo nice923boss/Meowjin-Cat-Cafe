@@ -4,7 +4,8 @@ import './ui/styles.css';
 import * as THREE from 'three';
 import { createRenderer } from './core/renderer.js';
 import { detect, Governor } from './core/quality.js';
-import { Input, bindStick } from './core/input.js';
+import { Input } from './core/input.js';
+import { Gyro } from './core/gyro.js';
 import { Sound } from './core/audio.js';
 import { clamp, lerp, damp } from './core/math.js';
 import { Cafe } from './cafe.js';
@@ -41,10 +42,10 @@ async function boot() {
 }
 
 function play(r, cafe, faces) {
-  const el = r.domElement, player = new Player(cafe), glove = makeGlove(cafe.probe); cafe.scene.add(glove.root); cafe.world.hideForEnv.push(glove.root); glove.root.visible = false;
+  const el = r.domElement, gyro = new Gyro((on) => ui.setGyro(on)), player = new Player(cafe, gyro), glove = makeGlove(cafe.probe); cafe.scene.add(glove.root); cafe.world.hideForEnv.push(glove.root); glove.root.visible = false;
   const fx = new Fx(cafe.scene), petting = new Petting(cafe, player, glove), wand = new Wand(cafe, player, glove), treats = new Treats(cafe, player, glove, fx), blanket = new Blanket(cafe), input = new Input(el), mark = pawMark(cafe);
   const S = { mode: 'title', tool: 'hand', camera: false, goal: null, hover: null, frame: 0, walked: 0, told: 0, shotAt: {}, blinkAt: 0 };
-  bindStick(input, ui.stick, ui.knob); input.enabled = false; cafe.live = progress.s.unlocked; for (const c of cafe.cats) c.bond = progress.level(c.id);
+  input.zone = (x, y) => q.touch && S.mode === 'walk' && !S.camera && !petting.cat && x < innerWidth * 0.45 && y > innerHeight * 0.45; input.enabled = false; cafe.live = progress.s.unlocked; for (const c of cafe.cats) c.bond = progress.level(c.id);
   const at = (c, y = 0.3) => [c.x, c.y + y, c.z], V = new THREE.Vector3();
   const project = (x, y, z) => { V.set(x, y, z).project(cafe.cam); return V.z < 1 && V.z > -1 ? { x: (V.x + 1) / 2 * innerWidth, y: (1 - V.y) / 2 * innerHeight } : null; };
   const headOf = (c) => { const p = boneWorld(c, 5, new THREE.Vector3()); return p; };
@@ -115,7 +116,7 @@ function play(r, cafe, faces) {
 
   // ---- camera ----
   function camera(on) {
-    if (S.camera === on) return; S.camera = on; ui.hush(); if (on) { drop(); player.stop(); ui.seat(null); } else player.zoomTo = 1; ui.photoMode(on, !!petting.cat); ui.standB.hidden = on || !player.seat || !!petting.cat; sound.play('ui'); if (on) tip('photo', q.touch ? '拖曳取景，雙指拉近' : '拖曳取景，滾輪拉近，空白鍵拍照');
+    if (S.camera === on) return; S.camera = on; ui.hush(); if (on) { drop(); player.stop(); ui.seat(null); } else player.zoomTo = 1; ui.photoMode(on, !!petting.cat); ui.standB.hidden = on || !player.seat || !!petting.cat; sound.play('ui'); if (on) tip('photo', gyro.on ? '轉動手機取景，雙指拉近' : q.touch ? '拖曳取景，雙指拉近' : '拖曳取景，滾輪拉近，空白鍵拍照');
   }
   const inFrame = (f) => cafe.cats.map((c) => { if (!c.g.visible) return null; const h = headOf(c), p = project(h.x, h.y + 0.03, h.z); if (!p || p.x < f.left + 4 || p.x > f.right - 4 || p.y < f.top + 4 || p.y > f.bottom - 4) return null; const d = V.copy(h).sub(cafe.cam.position).length(); if (d > 8 || (c !== petting.cat && [0.12, 0, -0.14].every((y) => { V.copy(h).sub(cafe.cam.position); V.y += y; const l = V.length(); return rayFurniture(cafe.cam.position, V.normalize()) < l - 0.35; }))) return null; return { c, d, p }; }).filter(Boolean).sort((a, b) => a.d - b.d);
   async function shoot() {
@@ -139,8 +140,8 @@ function play(r, cafe, faces) {
   // ---- pointer and keys ----
   input.on = {
     down: (p) => { if (petting.cat && !S.camera) p.orbit = input.ptr.size > 1 || !petting.cast(p.x, p.y, 0.04); if (S.tool === 'wand') wand.ptr = { x: p.x, y: p.y }; },
-    drag: (p, dx, dy) => { if (petting.cat) { if (S.camera || p.orbit) petting.orbit(dx, dy); } else if (S.tool === 'wand' && !S.camera && p.type !== 'mouse') wand.ptr = { x: p.x, y: p.y }; else { player.drag(dx, dy); if (p.travel > 12) S.dragged = true; } },
-    wheel: (d) => { if (petting.cat) petting.zoom(d); else player.zoomTo = clamp(player.zoomTo * (1 - d * 0.12), 1, 3.2); }, tap, key,
+    drag: (p, dx, dy) => { if (petting.cat) { if (S.camera || p.orbit) petting.orbit(dx, dy); } else if (S.tool === 'wand' && !S.camera && p.type !== 'mouse') wand.ptr = { x: p.x, y: p.y }; else { player.drag(dx, dy, p.type !== 'mouse' && !S.camera); if (p.travel > 12) S.dragged = true; } },
+    wheel: (d) => { if (petting.cat) petting.zoom(d); else player.zoomTo = clamp(player.zoomTo * (1 - d * 0.12), 1, 3.2); }, thumb: (p, x, y) => ui.thumb(p, x, y), tap, key,
   };
   function tap(p) {
     if (S.mode !== 'walk' || S.camera || petting.cat) return; const hit = pickCat(cafe, cafe.cam, p.x, p.y, p.type === 'mouse' ? 8 : 22);
@@ -162,7 +163,8 @@ function play(r, cafe, faces) {
   const info = (c) => ({ level: progress.level(c.id), part: progress.part(c.id), learned: progress.s.learned[c.id] || [], thumb: progress.s.photos[c.id], portrait: faces[c.id], fed: progress.s.fed[c.id], lap: progress.s.lap[c.id], shots: progress.s.shots[c.id] });
   const book = (c) => { if (S.camera) camera(false); sound.play('ui'); ui.book(cafe.cats, info, c || petting.cat || S.hover); };
   Object.assign(ui.on, {
-    enter: () => { if (S.mode !== 'title') return; sound.start(); sound.setNight(cafe.time === 'night'); sound.mute(!progress.s.sound); S.mode = 'enter'; ui.titleEl.classList.add('out'); player.yaw = player.yaw % (Math.PI * 2); player.enter(() => { S.mode = 'walk'; ui.title(false); input.enabled = true; ui.hint(true); el.focus({ preventScroll: true }); if (progress.s.unlocked) ui.toast('歡迎回來，大家都在等你'); else if (q.touch) tip('walk', '左下搖桿走動，拖曳畫面轉頭'); }); },
+    enter: () => { if (S.mode !== 'title') return; const asked = q.touch ? gyro.start() : null; sound.start(); sound.setNight(cafe.time === 'night'); sound.mute(!progress.s.sound); S.mode = 'enter'; ui.titleEl.classList.add('out'); player.yaw = player.yaw % (Math.PI * 2); player.enter(() => { S.mode = 'walk'; ui.title(false); input.enabled = true; ui.hint(true); el.focus({ preventScroll: true }); if (progress.s.unlocked) ui.toast('歡迎回來，大家都在等你'); asked?.then((how) => tip('move', `左下角拖曳往前走，${how === 'on' ? '轉動手機' : '拖曳畫面'}環顧四周`)); }); },
+    gyro: async () => { sound.play('ui'); if (gyro.on) { gyro.stop(); return ui.toast('改用手指拖曳畫面轉頭'); } const how = await gyro.start(); ui.toast({ on: '轉動手機就能環顧四周', denied: '沒有取得動作感測的權限，請用手指拖曳畫面轉頭', none: '這台裝置沒有動作感測，請用手指拖曳畫面轉頭' }[how]); },
     tool: (id) => id === 'call' ? call() : id === 'photo' ? camera(true) : setTool(id), photo: () => camera(true), photoOff: () => camera(false), shoot, leave: () => petting.stop(), trick: (n) => { petting.trick(n); sound.play('ui'); }, lap: toLap, line: (c) => unlock(c), sit: () => sit(S.seat), stand: () => player.stand(), book: () => book(), help: () => { sound.play('ui'); ui.help(); }, cert: diploma, click: () => sound.play('ui'),
     find: (c) => { if (petting.cat) petting.stop(); if (allowed(c)) approach(c); },
     sound: () => { const on = !progress.s.sound; progress.set({ sound: on }); sound.mute(!on); ui.setSound(on); if (on) sound.play('ui'); },
@@ -201,7 +203,7 @@ function play(r, cafe, faces) {
   async function open() { ui.progress(1, '開門了'); await new Promise((ok) => setTimeout(ok, still ? 0 : 450)); ui.title(true); await ui.reveal(); }
   ui.setTime(cafe.time); ui.setSound(progress.s.sound); ui.setUnlocked(progress.s.unlocked); ui.setTool('hand'); friends(); r.setAnimationLoop(frame);
   document.addEventListener('visibilitychange', () => { sound.hidden(document.hidden); if (document.hidden) progress.flush(); last = performance.now(); }); addEventListener('pagehide', () => progress.flush());
-  window.__app = { cafe, S, player, petting, wand, treats, fx, ui, input, sound, progress, gov, approach, headOf, project };
+  window.__app = { cafe, S, player, gyro, petting, wand, treats, fx, ui, input, sound, progress, gov, approach, headOf, project };
 }
 
 function pawMark(cafe) {

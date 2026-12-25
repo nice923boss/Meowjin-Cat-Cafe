@@ -24,10 +24,10 @@ export class UI {
     const tool = (id, ic, label, press) => h('button', { class: 'tool', type: 'button', 'data-tool': id, 'aria-pressed': press ? 'false' : null, onclick: f('tool', id) }, h('i'), icon(ic), label);
     this.dock = h('nav', { id: 'dock', 'aria-label': '互動道具', hidden: true }, tool('hand', 'hand', '摸摸', 1), tool('wand', 'wand', '逗貓棒', 1), tool('treat', 'treat', '小魚乾', 1), tool('call', 'call', '呼喚'), tool('photo', 'camera', '拍照'));
     const ib = (id, ic, label) => h('button', { class: 'icon', type: 'button', id: `b-${id}`, 'aria-label': label, title: label, onclick: f(id) }, icon(ic));
-    this.top = h('div', { id: 'top', hidden: true }, ib('book', 'book', '貓咪圖鑑'), ib('time', 'day', '換個時段'), ib('sound', 'on', '關掉聲音'), ib('help', 'help', '操作說明'));
+    this.top = h('div', { id: 'top', hidden: true }, ib('book', 'book', '貓咪圖鑑'), ib('time', 'day', '換個時段'), ib('sound', 'on', '關掉聲音'), touch ? ib('gyro', 'gyro', '轉動手機看四周') : null, ib('help', 'help', '操作說明'));
     this.line = h('a', { id: 'line', class: 'line', href: LINE_URL, target: '_blank', rel: 'noopener', hidden: true, onclick: f('line') }, icon('line'), this.lineText = h('span', {}, '加入我 LINE@，就能摸貓'));
     this.tag = h('div', { id: 'tag', 'aria-hidden': 'true' }, this.tagIn = h('div')); this.chip = h('button', { class: 'chip', type: 'button', hidden: true, onclick: f('sit') }, '坐下'); this.standB = h('button', { class: 'pill solid', id: 'stand', type: 'button', hidden: true, style: 'position:absolute', onclick: f('stand') }, '起身');
-    this.stick = h('div', { id: 'stick', hidden: true, 'aria-label': '移動搖桿' }, this.knob = h('span', { html: ICON.hand }));
+    this.stick = h('div', { id: 'stick', hidden: true, 'aria-hidden': 'true' }, this.knob = h('span', { html: ICON.hand }));
     this.toastEl = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); this.credit = h('div', { id: 'credit' }, '製作者：黃政文');
     this.keys = h('div', { id: 'keys', hidden: true }, h('div', {}, h('kbd', {}, 'W'), h('kbd', {}, 'A'), h('kbd', {}, 'S'), h('kbd', {}, 'D'), '走動'), h('div', {}, '拖曳畫面轉頭，點地板走過去'));
     this.pet = h('section', { id: 'pet', 'aria-label': '撫摸', hidden: true }, h('div', {}, this.petName = h('h2'), this.petMood = h('p', { class: 'mood', role: 'status' })), h('div', { class: 'acts2' }, h('button', { class: 'pill solid', type: 'button', onclick: f('leave') }, '放開手')), this.bar = h('div', { class: 'bar' }, h('i')), this.acts = h('div', { class: 'acts' }));
@@ -56,6 +56,8 @@ export class UI {
   setTool(id) { for (const b of this.dock.querySelectorAll('[aria-pressed]')) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); }
   setTime(t) { const b = this.top.querySelector('#b-time'); b.innerHTML = ''; b.append(icon(t)); b.title = `現在是${TIMES[t]}，換個時段`; b.setAttribute('aria-label', b.title); return TIMES[t]; }
   setSound(on) { const b = this.top.querySelector('#b-sound'); b.innerHTML = ''; b.append(icon(on ? 'on' : 'off')); b.title = on ? '關掉聲音' : '打開聲音'; b.setAttribute('aria-label', b.title); }
+  setGyro(on) { this.top.querySelector('#b-gyro')?.setAttribute('aria-pressed', String(on)); }
+  thumb(p, x, y) { const s = this.stick; s.classList.toggle('held', !!p); s.style.transform = p ? `translate(${p.x0 - s.offsetLeft - s.offsetWidth / 2}px,${p.y0 - s.offsetTop - s.offsetHeight / 2}px)` : ''; this.knob.style.transform = `translate(${x}px,${y}px)`; } // the ring comes to the thumb
   setFriends(n) { const b = this.top.querySelector('#b-book'); b.querySelector('b')?.remove(); if (n) b.append(h('b', {}, String(n))); }
   setUnlocked(on) { this.line.classList.toggle('small', on); this.lineText.textContent = on ? 'LINE@' : '加入我 LINE@，就能摸貓'; this.line.setAttribute('aria-label', on ? '開啟 LINE@' : '加入我 LINE@，就能摸貓'); }
   hush() { this.toastEl.replaceChildren(); }
@@ -93,7 +95,7 @@ export class UI {
   }
   peekSVG() { return '<svg viewBox="0 0 190 100" aria-hidden="true"><path d="M24 6c4-7 10-6 14-1l30 29a90 90 0 0 1 54 0l30-29c4-5 10-6 14 1 9 22 14 55 14 114H10C10 61 15 28 24 6z" fill="#2b1a33"/><path d="M31 22l22 24-18 18zM159 22l-22 24 18 18z" fill="#ff9ab0"/><g class="blink"><ellipse cx="62" cy="82" rx="24" ry="22" fill="#ffc94d"/><ellipse cx="128" cy="82" rx="24" ry="22" fill="#ffc94d"/><ellipse cx="62" cy="82" rx="8" ry="18" fill="#1c0f24"/><ellipse cx="128" cy="82" rx="8" ry="18" fill="#1c0f24"/><circle cx="55" cy="73" r="5" fill="#fff6ea"/><circle cx="121" cy="73" r="5" fill="#fff6ea"/></g><g fill="#2b1a33" stroke="#fff6ea" stroke-width="3" stroke-linecap="round"><path d="M24 116c-13 0-15-26 2-26s15 26 2 26zM162 116c-13 0-15-26 2-26s15 26 2 26z" stroke="none"/><path d="M21 105v8M31 105v8M159 105v8M169 105v8"/></g></svg>'; }
   help() {
-    const rows = this.touch ? [['左下搖桿', '走動'], ['拖曳畫面', '轉頭看四周'], ['點地板', '走到那裡'], ['點貓咪', '靠近並伸手摸'], ['點椅子', '坐下，貓會跳上你的腿'], ['雙指開合', '拉近、拉遠']] : [['W A S D', '走動，按住 Shift 走快一點'], ['拖曳畫面', '轉頭看四周'], ['點地板', '走到那裡'], ['點貓咪', '靠近並伸手摸，按住拖曳就是順毛'], ['點椅子', '坐下，貓會跳上你的腿'], ['滾輪', '拉近、拉遠'], ['1 2 3', '摸摸、逗貓棒、小魚乾'], ['C', '呼喚附近的貓'], ['P', '拍照'], ['B', '貓咪圖鑑'], ['Esc', '離開目前的動作']];
+    const rows = this.touch ? [['左下角拖曳', '走動'], ['轉動手機', '環顧四周，右上角的手機圖示可以開關'], ['拖曳畫面', '用手指轉頭'], ['點地板', '走到那裡'], ['點貓咪', '靠近並伸手摸'], ['點椅子', '坐下，貓會跳上你的腿'], ['雙指開合', '拉近、拉遠']] : [['W A S D', '走動，按住 Shift 走快一點'], ['拖曳畫面', '轉頭看四周'], ['點地板', '走到那裡'], ['點貓咪', '靠近並伸手摸，按住拖曳就是順毛'], ['點椅子', '坐下，貓會跳上你的腿'], ['滾輪', '拉近、拉遠'], ['1 2 3', '摸摸、逗貓棒、小魚乾'], ['C', '呼喚附近的貓'], ['P', '拍照'], ['B', '貓咪圖鑑'], ['Esc', '離開目前的動作']];
     this.sheet('help', '操作說明', [h('h2', {}, '在店裡怎麼玩'), h('dl', {}, rows.flatMap(([a, b]) => [h('dt', {}, a.split(' ').length > 1 ? a.split(' ').map((k) => h('kbd', {}, k)).flatMap((k, i) => i ? [' ', k] : [k]) : h('kbd', {}, a)), h('dd', {}, b)])), h('p', { class: 'foot' }, '每隻貓喜歡和討厭被摸的地方不一樣。看耳朵和尾巴：耳朵往後貼、尾巴甩來甩去，就換個地方摸。好感和照片只存在這台裝置。')]);
   }
   book(cats, info, first) { // info(cat) -> { level, part, learned, thumb, portrait, fed, lap, shots }
