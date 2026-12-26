@@ -2,7 +2,8 @@
 import { ICON } from './icons.js';
 import { ZONES } from '../play/petting.js';
 
-export const LINE_URL = 'https://lin.ee/6hhIzxw';
+// LINE's own in-app browser has no tabs and would replace this page; the parameter sends the link to the phone's browser
+export const LINE_URL = 'https://lin.ee/6hhIzxw' + (/\bLine\//i.test(navigator.userAgent) ? '?openExternalBrowser=1' : '');
 export const TRICKS = [[1, 'highFive', '擊掌'], [2, 'spin', '轉圈'], [3, 'beg', '拜託'], [4, 'belly', '躺好']];
 export const RANK = ['初次見面', '認得你了', '是朋友了', '很黏你', '完全信任你', '一輩子的貓奴'];
 export const TIMES = { day: '午後', dusk: '黃昏', night: '雨夜' };

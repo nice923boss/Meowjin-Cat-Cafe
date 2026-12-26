@@ -39,8 +39,8 @@ export class Player {
     this.focus = null; this.fw = 0; this.last = null; this.turnTo = null; this.intro = null; this.on = {}; this.fov = baseFov(); this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
   get walking() { return Math.hypot(this.vx, this.vz) > 0.2; }
-  // the mouse and the camera grab the view, so the scene follows them; a swiping finger turns the head that way, and faster. With the gyro on only the phone itself looks up and down
-  drag(dx, dy, swipe = false) { const k = swipe ? -0.0052 : this.cam.fov * D2R / innerHeight; this.yaw += dx * k; if (!this.gyro.on) this.pitch = clamp(this.pitch + dy * k, -1.25, 1.2); this.turnTo = null; }
+  // sideways the scene follows the mouse or finger; a swiping finger turns faster, and up and down it moves the gaze instead. With the gyro on only the phone itself looks up and down
+  drag(dx, dy, swipe = false) { const k = swipe ? 0.0052 : this.cam.fov * D2R / innerHeight; this.yaw += dx * k; if (!this.gyro.on) this.pitch = clamp(this.pitch + (swipe ? -dy : dy) * k, -1.25, 1.2); this.turnTo = null; }
   walkTo(x, z, then = null) { const g = open(x, z) ? [x, z] : nearestOpen(x, z), p = walkPath(this.x, this.z, ...g); if (!p) return null; if (this.seat) this.stand(); this.path = p; this.then = then; return g; }
   stop() { this.path = null; this.then = null; }
   look(pitch) { this.turnTo = { yaw: this.seat ? this.seat.yaw : this.yaw, pitch }; }
